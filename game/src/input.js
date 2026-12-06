@@ -1,0 +1,44 @@
+// Keyboard and mouse, game controllers, and a second set of keys for two people on one keyboard.
+import { noInput } from './game.js';
+const dz = v => { const a = Math.min(1, Math.abs(v)); return a < 0.18 ? 0 : Math.sign(v) * ((a - 0.18) / 0.82) ** 1.5; };
+const bridge = () => window.webkit?.messageHandlers?.broadside;
+
+export class Input {
+  constructor(canvas, cfg) {
+    this.c = canvas; this.cfg = cfg; this.k = new Set(); this.hit = new Set(); this.mx = this.my = 0; this.b = [false, false, false]; this.bh = false; this.wheel = 0; this.locked = this.soft = false; this.edge = [0, 0]; this.out = 0; this.pads = {}; this.p2aim = [0, 0];
+    addEventListener('keydown', e => { if (e.metaKey) return; if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.code !== 'Escape') return; if (!e.repeat) this.hit.add(e.code); this.k.add(e.code); if (this.playing && e.code !== 'F12') e.preventDefault(); }); addEventListener('keyup', e => this.k.delete(e.code)); addEventListener('blur', () => { this.k.clear(); this.b.fill(false); this.unlock(true); });
+    addEventListener('mousedown', e => { if (!this.playing) return; if (e.target !== canvas && !this.locked) return; this.lock(); this.b[e.button] = true; if (e.button === 0) this.bh = true; e.preventDefault(); }); addEventListener('mouseup', e => { this.b[e.button] = false; }); addEventListener('contextmenu', e => { if (this.playing) e.preventDefault(); });
+    addEventListener('mousemove', e => { if (!this.locked || bridge()) return; if (this.out) { this.out = 0; this.edge = [0, 0]; return; } this.mx += e.movementX; this.my += e.movementY; if (this.soft) { const m = 28, w = innerWidth, h = innerHeight; this.edge = [e.clientX < m ? -1 : e.clientX > w - m ? 1 : 0, e.clientY < m ? -1 : e.clientY > h - m ? 1 : 0]; } });
+    document.documentElement.addEventListener('mouseleave', e => { if (!this.soft) return; this.out = 1.2; const w = innerWidth, h = innerHeight; this.edge = [e.clientX <= 2 ? -1 : e.clientX >= w - 2 ? 1 : 0, e.clientY <= 2 ? -1 : e.clientY >= h - 2 ? 1 : 0]; }); addEventListener('wheel', e => { if (this.playing) this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('pointerlockchange', () => { if (bridge()) return; const on = document.pointerLockElement === canvas; if (on && !this.playing) return document.exitPointerLock(); this.hold(on, false); if (on) this.onLock?.(); else if (this.playing) this.onFree?.(); });
+    document.addEventListener('pointerlockerror', () => this.softLock());
+    window.__mm = (x, y) => { if (this.locked) { this.mx += x; this.my += y; } }; window.__unlocked = () => { if (!this.locked) return; this.locked = false; this.b.fill(false); if (this.playing) this.onFree?.(); };
+  }
+  hold(on, soft) { this.locked = on; this.soft = on && soft; this.edge = [0, 0]; this.out = 0; document.documentElement.classList.toggle('aim', on); if (!on) this.b.fill(false); }
+  // some browsers refuse to capture the mouse: hide it, and keep turning while it is against the edge of the window
+  softLock() { if (bridge() || !this.playing || this.locked) return; this.hold(true, true); this.onLock?.(); setTimeout(() => { if (this.soft && this.playing) this.lock(); }, 1500); } // browsers say no for a second after Esc: ask once more
+  lock() { if (this.locked && !this.soft) return; if (bridge()) { bridge().postMessage({ cmd: 'lock' }); this.locked = true; this.onLock?.(); } else { if (!this.c.requestPointerLock) return this.softLock(); const r = this.c.requestPointerLock(); r?.catch?.(() => this.softLock()); } }
+  unlock(quiet) { this.b.fill(false); if (bridge()) { if (this.locked) { bridge().postMessage({ cmd: 'unlock' }); this.locked = false; if (quiet && this.playing) this.onFree?.(); } } else if (document.pointerLockElement) document.exitPointerLock(); else if (this.locked) { this.hold(false, false); if (quiet && this.playing) this.onFree?.(); } }
+  press(c) { const h = this.hit.has(c); this.hit.delete(c); return h; }
+  // only real controllers: wheels, joysticks and other odd devices rest with an axis at one end and would turn the view for ever
+  gamepads() { return this.cfg.pad === false ? [] : [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected && p.mapping === 'standard' && p.axes.length >= 4); }
+  // a stick counts once it has been seen near its middle, and where a worn one comes to rest becomes its middle
+  sticks(p, dt) {
+    const R = this.rest ||= {}, r = R[p.index]?.id === p.id ? R[p.index] : R[p.index] = { id: p.id, a: [0, 1, 2, 3].map(() => ({ ok: false, at: 9, t: 0, mid: 0 })) };
+    return r.a.map((q, i) => { const v = p.axes[i] || 0; if (Math.abs(v) < 0.4) q.ok = true; if (Math.abs(v - q.at) > 0.012) { q.at = v; q.t = 0; } else if ((q.t += dt) > 1.2 && Math.abs(v) < 0.3) q.mid = v; return q.ok ? dz(v - q.mid) : 0; });
+  }
+  // which controller each local person uses
+  devices(n) { const g = this.gamepads(); if (n === 1) return [{ kb: true, pad: g[0] }]; return g.length > 1 ? [{ kb: true, pad: g[0] }, { pad: g[1] }] : g.length ? [{ kb: true }, { pad: g[0] }] : [{ kb: true }, { kb2: true }]; }
+  read(n, dt, zoom) { // zoom[i]: how much to slow the aim while looking through a sight
+    const out = []; if (!this.edge[0] && !this.edge[1]) this.edgeT = 0; if (this.soft && (this.edge[0] || this.edge[1]) && (this.edgeT = (this.edgeT || 0) + dt) < 0.8) { /* a short push, never round and round */ if (this.out) { this.out -= dt; if (this.out <= 0) { this.out = 0.001; this.edge = [0, 0]; } } this.mx += this.edge[0] * 900 * dt; this.my += this.edge[1] * 450 * dt; } this.devices(n).forEach((d, i) => { const o = noInput(); if (d.kb) this.keys(o, zoom[i]); if (d.kb2) this.keys2(o, dt, zoom[i]); if (d.pad) this.pad(o, d.pad, dt, zoom[i]); o.assist = !d.kb || (d.pad && this.padUsed === d.pad.index); out.push(o); }); this.hit.clear(); this.bh = false; this.wheel = 0; return out;
+  }
+  keys(o, z) {
+    const k = this.k, c = this.cfg, s = 0.0022 * c.sens * z * (z < 0.99 ? c.zoomSens : 1); o.mx += (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0); o.mz += (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0); o.dyaw -= this.mx * s; o.dpitch -= this.my * s * (c.invert ? -1 : 1); this.mx = this.my = 0; o.fire = this.b[0] || this.bh; o.ads = this.b[2] || k.has('KeyZ'); o.jump = this.press('Space'); o.crouch = k.has('KeyC') || k.has('ControlLeft'); o.sprint = k.has('ShiftLeft'); o.use = this.press('KeyE'); o.grab = this.press('KeyG'); o.grabH = k.has('KeyG'); o.hold = k.has('KeyR'); o.reload = this.press('KeyR'); o.seat = this.press('KeyF'); if (this.press('KeyQ')) o.swap = 1; if (this.wheel) o.swap = this.wheel; for (let i = 0; i < 5; i++) if (this.press('Digit' + (i + 1))) o.weapon = i; o.score = k.has('Tab'); o.turbo = k.has('ShiftLeft'); o.mine = this.press('KeyX'); o.smoke = this.press('KeyT');
+  }
+  keys2(o, dt, z) {
+    const k = this.k, a = this.p2aim, tx = (k.has('KeyJ') ? 1 : 0) - (k.has('KeyL') ? 1 : 0), ty = (k.has('KeyI') ? 1 : 0) - (k.has('KeyK') ? 1 : 0); a[0] += (tx - a[0]) * Math.min(1, dt * (tx ? 4 : 14)); a[1] += (ty - a[1]) * Math.min(1, dt * (ty ? 4 : 14)); o.mx = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0); o.mz = (k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0); o.dyaw = a[0] * 2.4 * dt * z * this.cfg.padSens; o.dpitch = a[1] * 1.5 * dt * z * this.cfg.padSens; o.fire = k.has('KeyU') || k.has('ShiftRight'); o.ads = k.has('KeyO'); o.use = this.press('KeyP'); o.grab = this.press('Slash'); o.grabH = k.has('Slash'); o.jump = this.press('Semicolon'); o.swap = this.press('BracketLeft') ? 1 : 0; o.hold = k.has('BracketRight'); o.reload = this.press('BracketRight'); o.seat = this.press('Quote'); o.sprint = o.mz > 0 && !o.ads; o.crouch = k.has('Period'); o.turbo = k.has('Comma'); o.mine = this.press('KeyN'); o.smoke = this.press('KeyM');
+  }
+  pad(o, p, dt, z) {
+    const B = i => !!p.buttons[i]?.pressed || (p.buttons[i]?.value || 0) > 0.4, was = this.pads[p.index] || {}, now = {}, P = i => { now[i] = B(i); return now[i] && !was[i]; }, ax = this.sticks(p, dt); if (ax.some(v => v) || p.buttons.some(b => b.pressed)) this.padUsed = p.index; else if (o.dyaw || o.dpitch) this.padUsed = -1; const m = Math.abs(ax[0]) + Math.abs(ax[1]) > 0; if (m) { o.mx = ax[0]; o.mz = -ax[1]; } o.dyaw -= ax[2] * 3.1 * dt * z * this.cfg.padSens; o.dpitch -= ax[3] * 2.0 * dt * z * this.cfg.padSens * (this.cfg.invert ? -1 : 1); o.fire ||= B(7); o.ads ||= B(6); o.jump ||= P(0); o.crouch ||= B(1); o.use ||= P(2); o.grab ||= P(11); o.grabH ||= B(11); if (P(3)) o.swap = 1; o.seat ||= P(4); o.reload ||= P(5); o.hold ||= B(5); o.sprint ||= B(10) || (o.mz > 0.85 && !o.ads); o.score ||= B(8); if (P(9)) this.onPause?.(); o.turbo ||= B(10); o.mine ||= P(1); o.smoke ||= was[0] === false && now[0]; if (P(12)) o.weapon = 0; if (P(15)) o.weapon = 1; if (P(13)) o.weapon = 2; if (P(14)) o.weapon = 4; this.pads[p.index] = now;
+  }
+}

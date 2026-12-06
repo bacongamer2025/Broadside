@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Broadside</title>
+<style>
+:root{--ink:#eef4f7;--dim:#9db4c2;--line:rgba(190,220,235,.16);--pane:rgba(7,24,36,.93);--hot:#ff6a3d;--sea:#5fd0e6}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0b2233;color:var(--ink);font:500 14px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}#hud{pointer-events:none}
+#menu{position:fixed;inset:0 auto 0 0;width:min(470px,100%);background:var(--pane);border-right:1px solid var(--line);display:flex;flex-direction:column;}
+#menu header{padding:44px 28px 12px}h1{margin:0;font-size:44px;line-height:1;font-weight:800;letter-spacing:-.03em}header p{margin:6px 0 0;color:var(--dim)}
+nav{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line)}nav button{white-space:nowrap;background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);font:inherit;font-weight:600;padding:10px 8px;cursor:pointer}nav button[aria-selected=true]{color:var(--ink);border-color:var(--hot)}
+.tab{flex:1;overflow:auto;padding:16px 28px 20px;display:none;user-select:none}.tab.on{display:block}
+h2{font-size:13px;font-weight:700;margin:18px 0 8px;color:var(--ink)}h2:first-child{margin-top:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:38px}.row>span{color:var(--dim)}.row small{display:block;font-size:12px;opacity:.8}
+select,input[type=text]{background:rgba(255,255,255,.07);color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit;padding:7px 10px;min-width:0}select{max-width:230px}option{color:#111}input[type=range]{width:150px;accent-color:var(--hot)}input[type=checkbox]{width:18px;height:18px;accent-color:var(--hot)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{flex:1;background:none;border:0;color:var(--dim);font:inherit;font-weight:600;padding:8px 14px;cursor:pointer}.seg button.on{background:rgba(95,208,230,.2);color:var(--ink)}
+.sl{display:flex;align-items:center;gap:10px}output{width:44px;text-align:right;font-variant-numeric:tabular-nums}#t-play .seg:has(button:nth-child(5)) button{padding:8px 3px;font-size:12.5px}#t-set .seg button{padding:8px 4px}.boats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.boat{display:flex;flex-direction:column;align-items:stretch;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:10px;color:inherit;font:inherit;text-align:left;padding:10px;cursor:pointer}.boat.on{border-color:var(--hot);background:rgba(255,106,61,.14)}.boat b{display:block;font-size:15px}.boat i{display:flex;align-items:center;gap:6px;font-style:normal;font-size:11px;color:var(--dim);margin-top:4px}.boat i::after{content:"";height:4px;border-radius:2px;background:var(--sea);width:calc(var(--v)*36px);margin-left:auto}.boat i::before{content:attr(data-n)}
+.paints{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.paint{display:flex;flex-direction:column;justify-content:flex-start;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;color:inherit;font:inherit;font-size:12px;font-weight:600;padding:6px;text-align:left;cursor:pointer}.paint.on{border-color:var(--hot);background:rgba(255,106,61,.14)}.paint span{display:block;height:20px;border-radius:5px;margin-bottom:5px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}.paint small{display:block;font-weight:500;font-size:11px;color:var(--dim)}
+.boat em{display:block;font-style:normal;font-weight:700;font-size:12px;color:#ffd27a;margin-top:6px}.boat.no b,.boat.no i{opacity:.55}.acc{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:16px}.acc.new{display:block}.acc b{font-size:16px}.acc small{display:block;color:#ffd27a;font-size:13px;font-weight:600}.acc .link{margin:8px 0 0}.names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;color:var(--dim)}.names .btn{padding:5px 10px}.bad{color:#ff9a85}.buy{width:100%;margin-top:12px;background:var(--hot);color:#1a0a04;font-weight:800;border:0;padding:12px}.buy:hover{background:#ff8259}.btn:disabled{opacity:.45;cursor:default}.pl{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}.pl .row input{width:170px}.note{color:var(--dim);font-size:13px;margin:8px 0 0}
+footer{padding:14px 28px 24px;border-top:1px solid var(--line)}.go{width:100%;background:var(--hot);border:0;border-radius:10px;color:#1a0a04;font:800 18px/1 "Avenir Next","Segoe UI",system-ui,sans-serif;padding:16px;cursor:pointer}.go:hover{filter:brightness(1.08)}.go:disabled{opacity:.5}
+.btn{background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;font-weight:600;padding:9px 14px;cursor:pointer}.btn:hover{background:rgba(255,255,255,.14)}.link{display:flex;gap:8px;margin:8px 0}.link input{flex:1;user-select:text;-webkit-user-select:text}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.prog{height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-top:5px;overflow:hidden}.prog i{display:block;height:100%;background:#ffd27a}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 6px 5px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:600}
+#toast{position:fixed;left:50%;bottom:24%;transform:translateX(-50%);background:rgba(7,24,36,.85);border-radius:9px;padding:9px 16px;opacity:0;transition:opacity .25s;pointer-events:none;font-weight:600}#toast.on{opacity:1}
+#load{position:fixed;inset:0;display:grid;place-content:center;background:#0b2233;font-weight:700;font-size:18px}html.aim,html.aim *{cursor:none!important}#click{position:fixed;left:50%;top:58%;transform:translateX(-50%);background:rgba(7,24,36,.8);padding:10px 18px;border-radius:9px;pointer-events:none;font-weight:600;display:none}
+[hidden]{display:none!important}
+@media (max-height:640px){#menu header{padding-top:30px}h1{font-size:34px}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script></head><body>
+<canvas id="gl"></canvas><canvas id="hud"></canvas>
+<div id="click">Click to take the controls</div>
+<aside id="menu" hidden>
+ <header><h1>Broadside</h1><p id="sub">Sink the other crews before they sink you.</p></header>
+ <nav role="tablist"><button data-tab="play" aria-selected="true">Play</button><button data-tab="garage">Garage</button><button data-tab="online">Online</button><button data-tab="keys">Controls</button><button data-tab="set">Settings</button></nav>
+ <section class="tab on" id="t-play"></section><section class="tab" id="t-garage"></section><section class="tab" id="t-online"></section><section class="tab" id="t-keys"></section><section class="tab" id="t-set"></section>
+ <footer><button class="go" id="go">Play</button><div class="row" id="pausebtns" hidden style="margin-top:10px"><button class="btn" id="quit">Leave the match</button></div><button class="btn" id="exit" hidden style="margin-top:10px">Quit Broadside</button></footer>
+</aside>
+<div id="toast" role="status"></div><div id="load">Filling the sea…</div>
+<script type="module" src="./src/main.js"></script></body></html>

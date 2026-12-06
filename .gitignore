@@ -1,0 +1,15 @@
+# Build outputs (large; rebuild with build.sh / build-win.sh)
+dist/
+*.zip
+*.app/
+pc/node_modules/
+node_modules/
+
+# macOS junk
+.DS_Store
+
+# Secrets, just in case
+.env
+.env.*
+*.pem
+*.key
